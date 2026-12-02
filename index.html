@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>かんじマスター KanjiMaster</title>
+<style>
+:root{
+  --bg:#eef7ff; --surface:#ffffff; --text:#2c3440; --muted:#7d8aa0;
+  --border:#cfe4f7; --accent:#4dabf7; --accent2:#ff8c42; --good:#51cf66; --bad:#ff6b6b;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#16202e; --surface:#223144; --text:#eaf3fd; --muted:#9db1c7; --border:#33506f;
+    --accent:#74c0fc; --accent2:#ffa25e; --good:#69db7c; --bad:#ff8787; }
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,-apple-system,"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--text)}
+.wrap{max-width:520px;margin:0 auto;padding:18px 14px 44px}
+h1{font-size:28px;text-align:center;margin:8px 0 2px}
+.sub{text-align:center;color:var(--muted);font-size:14px}
+.stars{text-align:center;font-size:19px;margin:10px 0 4px}
+.lbl{font-size:14px;color:var(--muted);margin:16px 0 6px;text-align:center}
+.grades{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.grade{padding:14px 0;font-size:18px;font-weight:700;border:2px solid var(--border);background:var(--surface);color:var(--text);border-radius:14px;cursor:pointer}
+.grade.on{border-color:var(--accent);background:var(--accent);color:#fff}
+.best{text-align:center;font-size:14px;color:var(--muted);min-height:20px;margin-top:10px}
+.big-btn{display:block;width:100%;margin-top:16px;padding:16px;font-size:21px;font-weight:800;border:none;border-radius:16px;background:var(--accent);color:#fff;cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.15)}
+.big-btn:active{transform:translateY(2px);box-shadow:none}
+.big-btn.ghost{background:var(--surface);color:var(--text);border:2px solid var(--border);box-shadow:none}
+.screen{display:none}.screen.on{display:block}
+.hud{display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:700;margin-bottom:8px}
+.prog{height:12px;border-radius:6px;background:var(--surface);border:1px solid var(--border);overflow:hidden;margin-bottom:14px}
+.prog i{display:block;height:100%;background:var(--accent2);width:0%;transition:width .3s}
+.combo{text-align:center;font-size:16px;font-weight:800;color:var(--accent2);min-height:22px}
+.q-label{text-align:center;font-size:15px;color:var(--muted);margin-top:10px}
+.question{text-align:center;font-size:56px;font-weight:800;letter-spacing:2px;margin:8px 0 20px}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.choice{padding:18px 0;font-size:23px;font-weight:800;border:2px solid var(--border);background:var(--surface);color:var(--text);border-radius:16px;cursor:pointer}
+.choice.good{background:var(--good);border-color:var(--good);color:#fff}
+.choice.bad{background:var(--bad);border-color:var(--bad);color:#fff}
+.choice:disabled{cursor:default;opacity:.92}
+.feedback{text-align:center;font-size:26px;font-weight:800;min-height:38px;margin-top:12px}
+.result-card{background:var(--surface);border:2px solid var(--border);border-radius:18px;padding:22px 16px;text-align:center}
+.result-score{font-size:44px;font-weight:800;margin:6px 0}
+.result-line{font-size:17px;margin:4px 0}
+.newbest{color:var(--accent2);font-weight:800;font-size:18px;min-height:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- スタート画面 -->
+  <section class="screen on" id="s-start">
+    <h1>📖 かんじマスター 📖</h1>
+    <div class="sub">KanjiMaster ・ かんじの よみかた れんしゅう</div>
+    <div class="stars" id="totalStars">⭐ 0</div>
+    <div class="lbl">がくねんを えらんでね</div>
+    <div class="grades" id="gradeBtns"></div>
+    <div class="best" id="bestLine"></div>
+    <button class="big-btn" id="startBtn">▶ スタート（10もん）</button>
+  </section>
+
+  <!-- ゲーム画面 -->
+  <section class="screen" id="s-game">
+    <div class="hud"><span id="hudProgress">もんだい 1/10</span><span></span><span id="hudTime">0.0びょう</span></div>
+    <div class="prog"><i id="progBar"></i></div>
+    <div class="combo" id="comboLine"></div>
+    <div class="q-label">この かんじの よみかたは？</div>
+    <div class="question" id="qText">学校</div>
+    <div class="choices" id="choices"></div>
+    <div class="feedback" id="feedback"></div>
+  </section>
+
+  <!-- 結果画面 -->
+  <section class="screen" id="s-result">
+    <div class="result-card">
+      <div style="font-size:19px;font-weight:700" id="resultTitle">けっか</div>
+      <div class="result-score" id="resultScore">10 / 10</div>
+      <div class="result-line" id="resultTime">タイム：0.0 びょう</div>
+      <div class="result-line" id="resultStars">⭐ +0</div>
+      <div class="newbest" id="resultBest"></div>
+    </div>
+    <button class="big-btn" id="againBtn">🔁 もういちど</button>
+    <button class="big-btn ghost" id="backBtn">がくねんを かえる</button>
+  </section>
+</div>
+
+<script>
+"use strict";
+const LS_STARS = "kanjimaster.stars.v1";
+const LS_BEST = "kanjimaster.best.v1";
+const LS_GRADE = "kanjimaster.grade";
+const QUESTIONS = 10;
+
+// 学年別の問題（ことば → よみかた）
+const WORDS = {
+  1: [["学校","がっこう"],["先生","せんせい"],["天気","てんき"],["山","やま"],["川","かわ"],["田","た"],["雨","あめ"],["花","はな"],["犬","いぬ"],["空","そら"],["海","うみ"],["森","もり"],["林","はやし"],["竹","たけ"],["虫","むし"],["貝","かい"],["石","いし"],["音","おと"],["力","ちから"],["人","ひと"],["口","くち"],["目","め"],["耳","みみ"],["手","て"],["足","あし"],["車","くるま"],["本","ほん"],["月","つき"],["日","ひ"],["年","とし"],["大人","おとな"],["小川","おがわ"],["一つ","ひとつ"],["二つ","ふたつ"],["三つ","みっつ"],["円","えん"],["生き物","いきもの"],["正しい","ただしい"],["早い","はやい"],["大きい","おおきい"]],
+  2: [["電車","でんしゃ"],["電話","でんわ"],["教室","きょうしつ"],["時間","じかん"],["新聞","しんぶん"],["午前","ごぜん"],["午後","ごご"],["自分","じぶん"],["野原","のはら"],["兄弟","きょうだい"],["姉妹","しまい"],["星空","ほしぞら"],["晴れ","はれ"],["馬車","ばしゃ"],["売店","ばいてん"],["買い物","かいもの"],["図工","ずこう"],["音楽","おんがく"],["遠足","えんそく"],["公園","こうえん"],["交番","こうばん"],["春休み","はるやすみ"],["夏休み","なつやすみ"],["冬休み","ふゆやすみ"],["毎朝","まいあさ"],["今週","こんしゅう"],["来週","らいしゅう"],["南","みなみ"],["北","きた"],["西","にし"],["東","ひがし"],["魚屋","さかなや"],["肉屋","にくや"],["花屋","はなや"],["紙","かみ"],["秋","あき"],["雪","ゆき"],["船","ふね"],["線路","せんろ"],["太い","ふとい"]],
+  3: [["駅前","えきまえ"],["医者","いしゃ"],["病院","びょういん"],["飲み物","のみもの"],["運転","うんてん"],["水泳","すいえい"],["温かい","あたたかい"],["漢字","かんじ"],["旅館","りょかん"],["球場","きゅうじょう"],["橋","はし"],["銀行","ぎんこう"],["湖","みずうみ"],["港","みなと"],["祭り","まつり"],["仕事","しごと"],["写真","しゃしん"],["主人","しゅじん"],["宿題","しゅくだい"],["商店","しょうてん"],["勝負","しょうぶ"],["神社","じんじゃ"],["世界","せかい"],["相手","あいて"],["息子","むすこ"],["他人","たにん"],["題名","だいめい"],["短い","みじかい"],["着物","きもの"],["注意","ちゅうい"],["鉄道","てつどう"],["転校","てんこう"],["動物","どうぶつ"],["農家","のうか"],["箱","はこ"],["畑","はたけ"],["発表","はっぴょう"],["反対","はんたい"],["遊園地","ゆうえんち"],["研究","けんきゅう"]],
+  4: [["飛行機","ひこうき"],["機会","きかい"],["健康","けんこう"],["季節","きせつ"],["競争","きょうそう"],["経験","けいけん"],["残念","ざんねん"],["辞典","じてん"],["自然","しぜん"],["習慣","しゅうかん"],["選手","せんしゅ"],["戦争","せんそう"],["卒業","そつぎょう"],["努力","どりょく"],["仲間","なかま"],["梅雨","つゆ"],["働く","はたらく"],["必ず","かならず"],["不思議","ふしぎ"],["文化","ぶんか"],["牧場","ぼくじょう"],["約束","やくそく"],["浴衣","ゆかた"],["連絡","れんらく"],["労働","ろうどう"],["冷たい","つめたい"],["暑い","あつい"],["寒い","さむい"],["悲しい","かなしい"],["楽しい","たのしい"]],
+  5: [["態度","たいど"],["割合","わりあい"],["危険","きけん"],["技術","ぎじゅつ"],["義務","ぎむ"],["禁止","きんし"],["経済","けいざい"],["検査","けんさ"],["個性","こせい"],["財産","ざいさん"],["謝る","あやまる"],["準備","じゅんび"],["常識","じょうしき"],["情報","じょうほう"],["税金","ぜいきん"],["責任","せきにん"],["複雑","ふくざつ"],["墓","はか"],["貿易","ぼうえき"],["輸出","ゆしゅつ"],["留学","りゅうがく"],["歴史","れきし"],["値段","ねだん"],["言葉","ことば"],["貧しい","まずしい"],["余分","よぶん"],["圧力","あつりょく"],["往復","おうふく"],["解散","かいさん"],["格別","かくべつ"]],
+  6: [["憲法","けんぽう"],["胃腸","いちょう"],["宇宙","うちゅう"],["拡大","かくだい"],["権利","けんり"],["劇場","げきじょう"],["警察","けいさつ"],["姿","すがた"],["私立","しりつ"],["樹木","じゅもく"],["収穫","しゅうかく"],["将来","しょうらい"],["創立","そうりつ"],["装置","そうち"],["尊敬","そんけい"],["対策","たいさく"],["俳優","はいゆう"],["秘密","ひみつ"],["評価","ひょうか"],["訪れる","おとずれる"],["悩む","なやむ"],["乾く","かわく"],["厳しい","きびしい"],["優しい","やさしい"],["難しい","むずかしい"],["恥ずかしい","はずかしい"],["忙しい","いそがしい"],["著者","ちょしゃ"],["専門","せんもん"],["宣言","せんげん"]],
+};
+
+const $ = id => document.getElementById(id);
+const load = (k, fb) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? fb; } catch { return fb; } };
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const shuffle = arr => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// ---------- 効果音 ----------
+let audioCtx = null;
+function beep(freq, at, dur){
+  if (!audioCtx) return;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.frequency.value = freq; o.type = "sine";
+  g.gain.setValueAtTime(0.15, audioCtx.currentTime + at);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + at + dur);
+  o.connect(g).connect(audioCtx.destination);
+  o.start(audioCtx.currentTime + at); o.stop(audioCtx.currentTime + at + dur);
+}
+function sound(ok){ try { if (ok) { beep(880, 0, 0.12); beep(1320, 0.1, 0.18); } else beep(196, 0, 0.25); } catch {} }
+
+// ---------- 状態 ----------
+let grade = Number(load(LS_GRADE, 1)) || 1;
+let stars = Number(load(LS_STARS, 0)) || 0;
+let best = load(LS_BEST, {});
+let deck = [], qIndex = 0, correctCount = 0, combo = 0, startAt = 0, timerId = null, locked = false;
+
+function show(id){
+  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
+}
+function renderStart(){
+  $("totalStars").textContent = "⭐ " + stars;
+  $("gradeBtns").innerHTML = "";
+  for (let g = 1; g <= 6; g++) {
+    const b = document.createElement("button");
+    b.className = "grade" + (g === grade ? " on" : "");
+    b.textContent = g + "ねんせい";
+    b.onclick = () => { grade = g; save(LS_GRADE, g); renderStart(); };
+    $("gradeBtns").appendChild(b);
+  }
+  const b = best[grade];
+  $("bestLine").textContent = b ? "ベスト： " + b.correct + " / " + QUESTIONS + " せいかい ・ " + b.seconds.toFixed(1) + " びょう" : "ベスト： まだ ないよ。がんばって！";
+}
+function startGame(){
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+  deck = shuffle(WORDS[grade]).slice(0, QUESTIONS);
+  qIndex = 0; correctCount = 0; combo = 0;
+  startAt = Date.now();
+  show("s-game");
+  clearInterval(timerId);
+  timerId = setInterval(() => { $("hudTime").textContent = ((Date.now() - startAt) / 1000).toFixed(1) + "びょう"; }, 100);
+  nextQuestion();
+}
+function nextQuestion(){
+  locked = false;
+  const [word, reading] = deck[qIndex];
+  qIndex++;
+  $("hudProgress").textContent = "もんだい " + qIndex + "/" + QUESTIONS;
+  $("progBar").style.width = ((qIndex - 1) / QUESTIONS * 100) + "%";
+  $("comboLine").textContent = combo >= 2 ? "🔥 " + combo + " れんぞく せいかい！" : "";
+  $("qText").textContent = word;
+  $("feedback").textContent = "";
+  const others = shuffle(WORDS[grade].filter(([, r]) => r !== reading).map(([, r]) => r));
+  const choices = shuffle([reading, ...new Set(others)].slice(0, 4));
+  $("choices").innerHTML = "";
+  choices.forEach(c => {
+    const b = document.createElement("button");
+    b.className = "choice";
+    b.textContent = c;
+    b.onclick = () => answer(b, c, reading, word);
+    $("choices").appendChild(b);
+  });
+}
+function answer(btn, chosen, reading, word){
+  if (locked) return;
+  locked = true;
+  const ok = chosen === reading;
+  $("choices").querySelectorAll(".choice").forEach(b => {
+    b.disabled = true;
+    if (b.textContent === reading) b.classList.add("good");
+  });
+  if (ok) { correctCount++; combo++; $("feedback").textContent = "⭕ せいかい！"; }
+  else { combo = 0; btn.classList.add("bad"); $("feedback").textContent = "❌ 「" + word + "」は「" + reading + "」"; }
+  sound(ok);
+  setTimeout(() => { qIndex >= QUESTIONS ? finish() : nextQuestion(); }, ok ? 550 : 1200);
+}
+function finish(){
+  clearInterval(timerId);
+  const seconds = (Date.now() - startAt) / 1000;
+  stars += correctCount;
+  save(LS_STARS, stars);
+  const prev = best[grade];
+  const isBest = !prev || correctCount > prev.correct || (correctCount === prev.correct && seconds < prev.seconds);
+  if (isBest) { best[grade] = { correct: correctCount, seconds }; save(LS_BEST, best); }
+  $("resultTitle").textContent = grade + "ねんせい の けっか";
+  $("resultScore").textContent = correctCount + " / " + QUESTIONS;
+  $("resultTime").textContent = "タイム： " + seconds.toFixed(1) + " びょう";
+  $("resultStars").textContent = "⭐ +" + correctCount + " （ごうけい ⭐" + stars + "）";
+  $("resultBest").textContent = isBest && correctCount > 0 ? "🎉 ベスト こうしん！" : "";
+  show("s-result");
+}
+$("startBtn").onclick = startGame;
+$("againBtn").onclick = startGame;
+$("backBtn").onclick = () => { renderStart(); show("s-start"); };
+renderStart();
+</script>
+</body>
+</html>
