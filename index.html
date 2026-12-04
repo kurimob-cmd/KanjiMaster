@@ -50,6 +50,11 @@ h1{font-size:28px;text-align:center;margin:8px 0 2px}
 .zcell .zk{font-size:26px;font-weight:800}
 .zcell .zr{font-size:12px;color:var(--muted)}
 .zcell .zstar{position:absolute;top:2px;right:4px;font-size:12px}
+.zcell.lv1{background:color-mix(in srgb, var(--accent) 14%, var(--surface))}
+.zcell.lv2{background:color-mix(in srgb, var(--accent) 28%, var(--surface))}
+.zcell.lv3{background:color-mix(in srgb, var(--accent) 42%, var(--surface))}
+.zcell.lv4{background:color-mix(in srgb, var(--accent) 56%, var(--surface))}
+.zcell.lv5{background:color-mix(in srgb, var(--accent) 70%, var(--surface))}
 </style>
 </head>
 <body>
@@ -60,10 +65,17 @@ h1{font-size:28px;text-align:center;margin:8px 0 2px}
     <h1>📖 かんじマスター 📖</h1>
     <div class="sub">KanjiMaster ・ かんじの よみかた れんしゅう</div>
     <div class="stars" id="totalStars">⭐ 0</div>
+    <div class="lbl">だれが あそぶ？</div>
+    <div class="grades" id="profileBtns"></div>
+    <div id="profileAdd" style="display:none;gap:8px;margin-top:10px">
+      <input id="profileName" type="text" maxlength="8" placeholder="なまえ" style="flex:1;padding:12px;font-size:17px;border:2px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text)">
+      <button class="grade" id="profileAddBtn" style="padding:12px 18px">ついか</button>
+    </div>
     <div class="lbl">がくねんを えらんでね</div>
     <div class="grades" id="gradeBtns"></div>
     <div class="best" id="bestLine"></div>
-    <button class="big-btn" id="startBtn">▶ スタート（10もん）</button>
+    <div class="best" id="dueLine"></div>
+    <button class="big-btn" id="startBtn">▶ スタート（20もん）</button>
     <button class="big-btn ghost" id="zukanBtn">📚 かんじずかん</button>
   </section>
 
@@ -93,6 +105,7 @@ h1{font-size:28px;text-align:center;margin:8px 0 2px}
       <div class="result-score" id="resultScore">10 / 10</div>
       <div class="result-line" id="resultTime">タイム：0.0 びょう</div>
       <div class="result-line" id="resultStars">⭐ +0</div>
+      <div class="result-line" id="resultRetry"></div>
       <div class="newbest" id="resultBest"></div>
     </div>
     <button class="big-btn" id="againBtn">🔁 もういちど</button>
@@ -102,11 +115,17 @@ h1{font-size:28px;text-align:center;margin:8px 0 2px}
 
 <script>
 "use strict";
-const LS_STARS = "kanjimaster.stars.v1";
-const LS_BEST = "kanjimaster.best.v1";
+const LS_STARS = "kanjimaster.stars.v1"; // 旧データ（移行用）
+const LS_BEST = "kanjimaster.best.v1"; // 旧データ（移行用）
 const LS_GRADE = "kanjimaster.grade";
-const LS_MASTERED = "kanjimaster.mastered.v1";
-const QUESTIONS = 10;
+const LS_MASTERED = "kanjimaster.mastered.v1"; // 旧データ（移行用）
+const LS_PROFILES = "kanjimaster.profiles.v2";
+const LS_CURRENT = "kanjimaster.currentProfile.v2";
+const QUESTIONS = 20;
+const NEW_MAX = 5;    // 1回に出す新しい字の上限
+const DUE_MAX = 12;   // 1回に出す復習（期限到来分）の上限
+const WORD_COUNT = 4; // ことば問題の目安
+const INTERVALS = { 1: 1, 2: 3, 3: 7, 4: 14, 5: 30 }; // 箱ごとの「次に出すまでの日数」（忘却曲線）
 
 // 学年別の問題（ことば → よみかた）
 const WORDS = {
@@ -147,18 +166,79 @@ function beep(freq, at, dur){
 }
 function sound(ok){ try { if (ok) { beep(880, 0, 0.12); beep(1320, 0.1, 0.18); } else beep(196, 0, 0.25); } catch {} }
 
+// ---------- 日付ユーティリティ ----------
+const dayStr = d => { const p = n => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); };
+const todayStr = () => dayStr(new Date());
+const addDays = (base, n) => { const d = new Date(base + "T00:00:00"); d.setDate(d.getDate() + n); return dayStr(d); };
+
+// ---------- プロフィール（プレイヤー）とデータ ----------
+function blankData(){ return { stars: 0, best: {}, mastered: {}, progress: {} }; }
+function dataKey(id){ return "kanjimaster.data." + id + ".v2"; }
+let profiles = load(LS_PROFILES, null);
+let currentId = load(LS_CURRENT, null);
+if (!Array.isArray(profiles) || !profiles.length) {
+  // v2 初回：プロフィールを1つ作り、旧データ（⭐・ずかん・マスター記録）があれば引き継ぐ
+  profiles = [{ id: "p1", name: "プレイヤー1" }];
+  currentId = "p1";
+  const legacy = blankData();
+  legacy.stars = Number(load(LS_STARS, 0)) || 0;
+  legacy.mastered = load(LS_MASTERED, {});
+  // ⭐済みの字は箱2（次は3日後）からスタート。ベストは問題数が 10→20 に変わるため引き継がない
+  const due0 = addDays(todayStr(), INTERVALS[2]);
+  Object.values(legacy.mastered).flat().forEach(k => { legacy.progress[k] = { b: 2, d: due0, c: 1, w: 0 }; });
+  save(dataKey("p1"), legacy);
+  save(LS_PROFILES, profiles);
+  save(LS_CURRENT, currentId);
+}
+if (!profiles.some(p => p.id === currentId)) { currentId = profiles[0].id; save(LS_CURRENT, currentId); }
+let data = load(dataKey(currentId), null) || blankData();
+// progress[kanji] = { b: 箱(1-5), d: 次に出す日(YYYY-MM-DD), c: 正解数, w: 不正解数 }
+let stars = data.stars, best = data.best, mastered = data.mastered, progress = data.progress;
+function saveData(){ save(dataKey(currentId), { stars, best, mastered, progress }); }
+function switchProfile(id){
+  currentId = id; save(LS_CURRENT, id);
+  data = load(dataKey(id), null) || blankData();
+  stars = data.stars; best = data.best; mastered = data.mastered; progress = data.progress;
+  renderStart();
+}
+function addProfile(name){
+  name = (name || "").trim().slice(0, 8);
+  if (!name || profiles.length >= 6) return;
+  const id = "p" + Date.now().toString(36);
+  profiles.push({ id, name });
+  save(LS_PROFILES, profiles);
+  save(dataKey(id), blankData());
+  $("profileAdd").style.display = "none";
+  $("profileName").value = "";
+  switchProfile(id);
+}
+
 // ---------- 状態 ----------
 let grade = Number(load(LS_GRADE, 1)) || 1;
-let stars = Number(load(LS_STARS, 0)) || 0;
-let best = load(LS_BEST, {});
-let mastered = load(LS_MASTERED, {});
 let deck = [], qIndex = 0, correctCount = 0, combo = 0, startAt = 0, timerId = null, locked = false;
+let retryList = [], inRetry = false, retryTotal = 0, retryCorrect = 0;
 
 function show(id){
   document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
 }
 function renderStart(){
   $("totalStars").textContent = "⭐ " + stars;
+  const pr = $("profileBtns");
+  pr.innerHTML = "";
+  profiles.forEach(p => {
+    const b = document.createElement("button");
+    b.className = "grade" + (p.id === currentId ? " on" : "");
+    b.textContent = p.name;
+    b.onclick = () => switchProfile(p.id);
+    pr.appendChild(b);
+  });
+  if (profiles.length < 6) {
+    const add = document.createElement("button");
+    add.className = "grade";
+    add.textContent = "＋ ついか";
+    add.onclick = () => { $("profileAdd").style.display = "flex"; $("profileName").focus(); };
+    pr.appendChild(add);
+  }
   $("gradeBtns").innerHTML = "";
   for (let g = 1; g <= 6; g++) {
     const b = document.createElement("button");
@@ -169,17 +249,38 @@ function renderStart(){
   }
   const b = best[grade];
   $("bestLine").textContent = b ? "ベスト： " + b.correct + " / " + QUESTIONS + " せいかい ・ " + b.seconds.toFixed(1) + " びょう" : "ベスト： まだ ないよ。がんばって！";
+  const t = todayStr();
+  const due = KANJI[grade].filter(([k]) => progress[k] && progress[k].d <= t).length;
+  $("dueLine").textContent = due ? "きょうの ふくしゅう： " + due + "字 あるよ" : "";
 }
 function startGame(){
   try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); } catch {}
-  const kanjiPool = KANJI[grade].map(([k, r]) => ({ text: k, reading: r, kanji: k }));
+  const t = todayStr();
+  const kanjiItems = KANJI[grade].map(([k, r]) => ({ text: k, reading: r, kanji: k }));
   // 1文字のことば問題は単漢字問題と重なるので除く（KANJI 側で出題される）
   const kanjiSet = new Set(KANJI[grade].map(([k]) => k));
-  const wordPool = WORDS[grade]
+  const wordItems = WORDS[grade]
     .filter(([w]) => !(w.length === 1 && kanjiSet.has(w)))
     .map(([w, r]) => ({ text: w, reading: r, kanji: null }));
-  deck = shuffle([...kanjiPool, ...wordPool]).slice(0, QUESTIONS);
+  // 出題の組み立て：復習（期限到来）優先 → 新しい字（上限あり）→ ことば → 覚えた字の振り返り → ことば追加 → 新しい字追加（最後の手段）
+  const due = kanjiItems
+    .filter(it => progress[it.kanji] && progress[it.kanji].d <= t)
+    .sort((a, b) => progress[a.kanji].d < progress[b.kanji].d ? -1 : 1)
+    .slice(0, DUE_MAX);
+  const dueSet = new Set(due.map(it => it.kanji));
+  const unseen = shuffle(kanjiItems.filter(it => !progress[it.kanji] && !dueSet.has(it.kanji)));
+  const fresh = unseen.slice(0, NEW_MAX);
+  const freshSet = new Set(fresh.map(it => it.kanji));
+  const wordPick = shuffle(wordItems);
+  const learned = shuffle(kanjiItems.filter(it => progress[it.kanji] && !dueSet.has(it.kanji)))
+    .sort((a, b) => progress[a.kanji].b - progress[b.kanji].b);
+  const picked = [...due, ...fresh, ...wordPick.slice(0, WORD_COUNT)];
+  for (const it of learned) { if (picked.length >= QUESTIONS) break; picked.push(it); }
+  for (const it of wordPick.slice(WORD_COUNT)) { if (picked.length >= QUESTIONS) break; picked.push(it); }
+  for (const it of unseen.slice(NEW_MAX)) { if (picked.length >= QUESTIONS) break; picked.push(it); }
+  deck = shuffle(picked.slice(0, QUESTIONS));
   qIndex = 0; correctCount = 0; combo = 0;
+  retryList = []; inRetry = false; retryTotal = 0; retryCorrect = 0;
   startAt = Date.now();
   show("s-game");
   clearInterval(timerId);
@@ -191,10 +292,15 @@ function nextQuestion(){
   const item = deck[qIndex];
   const word = item.text, reading = item.reading;
   qIndex++;
-  $("hudProgress").textContent = "もんだい " + qIndex + "/" + QUESTIONS;
-  $("progBar").style.width = ((qIndex - 1) / QUESTIONS * 100) + "%";
+  if (inRetry) {
+    $("hudProgress").textContent = "おかわり " + qIndex + "/" + retryTotal;
+    $("progBar").style.width = "100%";
+  } else {
+    $("hudProgress").textContent = "もんだい " + qIndex + "/" + QUESTIONS;
+    $("progBar").style.width = ((qIndex - 1) / QUESTIONS * 100) + "%";
+  }
   $("comboLine").textContent = combo >= 2 ? "🔥 " + combo + " れんぞく せいかい！" : "";
-  $("qLabel").textContent = item.kanji ? "この かんじの よみかたは？" : "この ことばの よみかたは？";
+  $("qLabel").textContent = inRetry ? "もういちど チャレンジ！" : (item.kanji ? "この かんじの よみかたは？" : "この ことばの よみかたは？");
   $("qText").textContent = word;
   $("feedback").textContent = "";
   const allReadings = [...KANJI[grade], ...WORDS[grade]].map(([, r]) => r);
@@ -209,6 +315,13 @@ function nextQuestion(){
     $("choices").appendChild(b);
   });
 }
+function updateProgress(kanji, ok){
+  const rec = progress[kanji];
+  let box;
+  if (!rec) box = ok ? 2 : 1;                       // 新しい字：正解なら箱2から、不正解は箱1
+  else box = ok ? Math.min(5, rec.b + 1) : Math.max(1, rec.b - 1); // 正解で+1、不正解で-1
+  progress[kanji] = { b: box, d: addDays(todayStr(), INTERVALS[box]), c: (rec ? rec.c : 0) + (ok ? 1 : 0), w: (rec ? rec.w : 0) + (ok ? 0 : 1) };
+}
 function answer(btn, chosen, reading, word, kanji){
   if (locked) return;
   locked = true;
@@ -217,29 +330,48 @@ function answer(btn, chosen, reading, word, kanji){
     b.disabled = true;
     if (b.textContent === reading) b.classList.add("good");
   });
+  if (inRetry) {
+    // おかわり（その回の再出題）：スコアや箱は動かさず、練習として扱う
+    if (ok) { retryCorrect++; $("feedback").textContent = "⭕ できた！"; }
+    else { btn.classList.add("bad"); $("feedback").textContent = "❌ 「" + word + "」は「" + reading + "」"; }
+    sound(ok);
+    setTimeout(() => { qIndex >= deck.length ? finish() : nextQuestion(); }, ok ? 550 : 1200);
+    return;
+  }
   if (ok) {
     correctCount++; combo++; $("feedback").textContent = "⭕ せいかい！";
     if (kanji) {
       const arr = mastered[grade] || (mastered[grade] = []);
-      if (!arr.includes(kanji)) { arr.push(kanji); save(LS_MASTERED, mastered); }
+      if (!arr.includes(kanji)) arr.push(kanji);
+      updateProgress(kanji, true);
+      saveData();
     }
   }
-  else { combo = 0; btn.classList.add("bad"); $("feedback").textContent = "❌ 「" + word + "」は「" + reading + "」"; }
+  else {
+    combo = 0; btn.classList.add("bad"); $("feedback").textContent = "❌ 「" + word + "」は「" + reading + "」";
+    if (kanji) { updateProgress(kanji, false); saveData(); retryList.push(deck[qIndex - 1]); }
+  }
   sound(ok);
-  setTimeout(() => { qIndex >= QUESTIONS ? finish() : nextQuestion(); }, ok ? 550 : 1200);
+  setTimeout(() => {
+    if (qIndex >= QUESTIONS) {
+      if (retryList.length) { inRetry = true; retryTotal = retryList.length; deck = retryList; qIndex = 0; nextQuestion(); }
+      else finish();
+    } else nextQuestion();
+  }, ok ? 550 : 1200);
 }
 function finish(){
   clearInterval(timerId);
   const seconds = (Date.now() - startAt) / 1000;
   stars += correctCount;
-  save(LS_STARS, stars);
   const prev = best[grade];
   const isBest = !prev || correctCount > prev.correct || (correctCount === prev.correct && seconds < prev.seconds);
-  if (isBest) { best[grade] = { correct: correctCount, seconds }; save(LS_BEST, best); }
+  if (isBest) best[grade] = { correct: correctCount, seconds };
+  saveData();
   $("resultTitle").textContent = grade + "ねんせい の けっか";
   $("resultScore").textContent = correctCount + " / " + QUESTIONS;
   $("resultTime").textContent = "タイム： " + seconds.toFixed(1) + " びょう";
   $("resultStars").textContent = "⭐ +" + correctCount + " （ごうけい ⭐" + stars + "）";
+  $("resultRetry").textContent = retryTotal ? "おかわりで " + retryCorrect + " / " + retryTotal + " 字 できた！" : "";
   $("resultBest").textContent = isBest && correctCount > 0 ? "🎉 ベスト こうしん！" : "";
   show("s-result");
 }
@@ -250,7 +382,8 @@ function renderZukan(){
   $("zukanGrid").innerHTML = "";
   KANJI[grade].forEach(([k, r]) => {
     const d = document.createElement("div");
-    d.className = "zcell";
+    const rec = progress[k];
+    d.className = "zcell" + (rec ? " lv" + rec.b : "");
     const star = document.createElement("span");
     star.className = "zstar";
     star.textContent = got.has(k) ? "⭐" : "";
@@ -265,6 +398,7 @@ function renderZukan(){
   });
 }
 $("startBtn").onclick = startGame;
+$("profileAddBtn").onclick = () => addProfile($("profileName").value);
 $("zukanBtn").onclick = () => { renderZukan(); show("s-zukan"); };
 $("zukanBackBtn").onclick = () => { renderStart(); show("s-start"); };
 $("againBtn").onclick = startGame;
