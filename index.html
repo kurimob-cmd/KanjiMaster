@@ -164,7 +164,37 @@ function beep(freq, at, dur){
   o.connect(g).connect(audioCtx.destination);
   o.start(audioCtx.currentTime + at); o.stop(audioCtx.currentTime + at + dur);
 }
-function sound(ok){ try { if (ok) { beep(880, 0, 0.12); beep(1320, 0.1, 0.18); } else beep(196, 0, 0.25); } catch {} }
+function sound(ok){ try { if (ok) { tone(880, 0, 0.1, "triangle", 0.09); tone(1319, 0.07, 0.16, "triangle", 0.09); } else beep(196, 0, 0.25); } catch {} }
+function tone(freq, at, dur, type, vol){
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime + at;
+  [[0, 1], [7, 0.6]].forEach(([det, v]) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = freq; o.detune.value = det; o.type = type || "square";
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime((vol || 0.07) * v, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  });
+}
+function fanfare(big){
+  if (!audioCtx) return;
+  try {
+    const mel = [[392,0,.11],[392,.13,.11],[392,.26,.11],[523,.39,.3],[659,.74,.11],[784,.87,.62]];
+    const har = [[330,0,.11],[330,.13,.11],[330,.26,.11],[392,.39,.3],[494,.74,.11],[587,.87,.62]];
+    mel.forEach(n => tone(n[0], n[1], n[2], "square", 0.05));
+    har.forEach(n => tone(n[0], n[1], n[2], "square", 0.036));
+    tone(131, 0, .42, "triangle", 0.11);
+    tone(196, .87, .62, "triangle", 0.11);
+    tone(262, .87, .62, "triangle", 0.07);
+    if (big) [1047, 1319, 1568].forEach((f, i) => tone(f, 1.52 + i * 0.07, 0.24, "triangle", 0.06));
+  } catch {}
+}
+function jingle(){
+  if (!audioCtx) return;
+  try { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.08, 0.18, "triangle", 0.075)); } catch {}
+}
 
 // ---------- 日付ユーティリティ ----------
 const dayStr = d => { const p = n => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); };
@@ -374,6 +404,7 @@ function finish(){
   $("resultRetry").textContent = retryTotal ? "おかわりで " + retryCorrect + " / " + retryTotal + " 字 できた！" : "";
   $("resultBest").textContent = isBest && correctCount > 0 ? "🎉 ベスト こうしん！" : "";
   show("s-result");
+  if (correctCount === QUESTIONS || isBest) fanfare(correctCount === QUESTIONS); else jingle();
 }
 function renderZukan(){
   const got = new Set(mastered[grade] || []);
