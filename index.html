@@ -647,5 +647,95 @@ renderStart();
 if("serviceWorker" in navigator){addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
 if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(()=>{})}
 </script>
+
+<!-- revisit-bar: 連続日数・復習期限・ホーム画面追加案内 -->
+<style>
+.revisitBar{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;align-items:center;margin:10px auto;max-width:640px;padding:8px 12px;border:1px solid #d97706;border-radius:12px;background:#fef3c7;color:#78350f;font-size:14.5px;line-height:1.5;text-align:center}
+.revisitBar b{font-size:16px}
+.homeBanner{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin:10px auto;max-width:640px;padding:10px 12px;border:1px solid #059669;border-radius:12px;background:#ecfdf5;color:#064e3b;font-size:14px;line-height:1.55;text-align:center}
+.homeBanner button{min-height:44px;min-width:44px;padding:8px 14px;border-radius:10px;border:1px solid #065f46;background:#065f46;color:#fff;font-size:14px;cursor:pointer}
+.homeBanner button.homeClose{background:#fff;color:#065f46}
+@media (prefers-reduced-motion:reduce){.revisitBar,.homeBanner{transition:none;animation:none}}
+</style>
+<script>
+(function(){
+"use strict";
+var APP="kanjimaster",UNIT="字",SLABEL="れんぞく";
+var ACT_KEY=APP+".activity.v1",DISMISS_KEY=APP+".homeBannerDismissed.v1";
+function day(d){var p=function(n){return String(n).padStart(2,"0");};return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());}
+function load(k,f){try{var v=JSON.parse(localStorage.getItem(k));return v==null?f:v;}catch(e){return f;}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+function isEn(){try{return /en/.test(localStorage.getItem("phonicsmaster.lang.v1")||localStorage.getItem("calcmaster.lang")||localStorage.getItem("timetrial.lang")||localStorage.getItem("pp-lang")||"");}catch(e){return false;}}
+function dates(){
+  var set={};
+  (load(ACT_KEY,[])||[]).forEach(function(d){if(d)set[d]=1;});
+  try{((typeof recHistory!=='undefined'?recHistory:[]).map(r=>r&&r.at)).forEach(function(t){if(t){var ms=typeof t==="number"?t:Date.parse(t);if(ms)set[day(new Date(ms))]=1;}});}catch(e){}
+  return set;
+}
+function streak(set){
+  var d=new Date();if(!set[day(d)])d.setDate(d.getDate()-1);
+  var n=0;while(set[day(d)]){n++;d.setDate(d.getDate()-1);}return n;
+}
+function markToday(){var set=dates();set[day(new Date())]=1;save(ACT_KEY,Object.keys(set).sort().slice(-400));render();}
+var bar=document.createElement("div");bar.className="revisitBar";bar.setAttribute("aria-live","polite");
+var banner=document.createElement("div");banner.className="homeBanner";banner.setAttribute("role","region");
+var deferred=null;
+function standalone(){return window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true;}
+function renderBanner(){
+  banner.textContent="";
+  if(standalone()||load(DISMISS_KEY,false)){banner.style.display="none";return;}
+  banner.style.display="";
+  var en=isEn();
+  banner.setAttribute("aria-label",en?"Add to home screen":"ホーム画面に追加");
+  var span=document.createElement("span");
+  var ios=/iPad|iPhone|iPod/.test(navigator.userAgent);
+  span.textContent=en?"📱 Add to your home screen to open it like an app — your records stay on this device."
+    :(ios?"📱 ホーム画面に追加するとアプリのように開けます。共有ボタン →「ホーム画面に追加」"
+         :"📱 ホーム画面に追加するとアプリのように開けます。ブラウザのメニュー →「アプリをインストール」または「ホーム画面に追加」");
+  banner.appendChild(span);
+  if(deferred){
+    var b=document.createElement("button");b.type="button";b.textContent=en?"Add":"追加する";
+    b.onclick=function(){deferred.prompt();deferred.userChoice.then(function(c){if(c&&c.outcome==="accepted")save(DISMISS_KEY,true);deferred=null;renderBanner();});};
+    banner.appendChild(b);
+  }
+  var x=document.createElement("button");x.type="button";x.className="homeClose";
+  x.textContent=en?"Later":"あとで";x.setAttribute("aria-label",en?"Dismiss home screen hint":"ホーム画面追加の案内を閉じる");
+  x.onclick=function(){save(DISMISS_KEY,true);renderBanner();};
+  banner.appendChild(x);
+}
+function render(){
+  var en=isEn(),set=dates(),n=streak(set),today=set[day(new Date())];
+  var parts=[];
+  if(n>0)parts.push("🔥 "+(en?"<b>"+n+"-day streak</b>":"<b>"+SLABEL+" "+n+"日</b>")+(today?"":(en?" — study today to keep it":"（今日やると続くよ）")));
+  else parts.push(en?"🔥 Study today to start your streak":"🔥 今日やると"+SLABEL+"1日目");
+  
+  try{
+    var info=(()=>{const vs=Object.values(typeof progress!=='undefined'?progress:{}).map(v=>v&&v.d).filter(Boolean);const t=day(new Date());const due=vs.filter(d=>d<=t).length;const fut=vs.filter(d=>d>t).sort();return{has:vs.length>0,due:due,next:fut.length?new Date(fut[0]+'T00:00:00').getTime():null};})();
+    if(info&&info.has){
+      if(info.due>0)parts.push(en?"🔁 <b>"+info.due+" due for review</b>":"🔁 復習どき <b>"+info.due+UNIT+"</b>");
+      else if(info.next){var nd=new Date(info.next);parts.push(en?"🔁 Next review: "+(nd.getMonth()+1)+"/"+nd.getDate():"🔁 次の復習は "+(nd.getMonth()+1)+"月"+nd.getDate()+"日");}
+    }
+  }catch(e){}
+
+  bar.innerHTML=parts.join("<span aria-hidden=\"true\">・</span>");
+  renderBanner();
+}
+window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();deferred=e;renderBanner();});
+window.addEventListener("appinstalled",function(){save(DISMISS_KEY,true);renderBanner();});
+var anchor=document.querySelector("#dueLine");
+if(anchor){anchor.insertAdjacentElement("afterend",banner);anchor.insertAdjacentElement("afterend",bar);}
+else{document.body.insertBefore(banner,document.body.firstChild);document.body.insertBefore(bar,document.body.firstChild);}
+try{
+  var fn=window["finish"];
+  if(typeof fn==="function"&&!fn.__revisitWrapped){
+    var wrapped=function(){var r=fn.apply(this,arguments);markToday();return r;};
+    wrapped.__revisitWrapped=true;window["finish"]=wrapped;
+  }
+}catch(e){}
+document.addEventListener("click",function(){setTimeout(render,50);},true);
+render();
+})();
+</script>
+
 </body>
 </html>
