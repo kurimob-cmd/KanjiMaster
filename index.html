@@ -69,6 +69,16 @@ h1{font-size:28px;text-align:center;margin:8px 0 2px}
 .zcell.lv5{background:color-mix(in srgb, var(--accent) 70%, var(--surface))}
 .zcell.lv4,.zcell.lv5{color:#16202e}
 .zcell.lv4 .zr,.zcell.lv5 .zr{color:#33475e}
+.rec-top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:6px 0;background:var(--bg);box-shadow:0 6px 8px -6px rgba(0,0,0,.25)}
+.rec-top .rec-heading{flex:1;font-size:20px;font-weight:800;text-align:center;margin-right:76px}
+.back-btn{min-width:76px;min-height:44px;padding:10px 12px;font-size:15px;font-weight:800;border:2px solid var(--border);border-radius:999px;background:var(--surface);color:var(--text);cursor:pointer}
+.pager{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0}
+.pager button{min-width:88px;min-height:44px;padding:10px 12px;font-size:15px;font-weight:800;border:2px solid var(--border);border-radius:999px;background:var(--surface);color:var(--text);cursor:pointer}
+.pager button:disabled{opacity:.45;cursor:not-allowed}
+.pager .page-info{font-size:14px;font-weight:700;color:var(--muted);text-align:center}
+.hist{margin-top:10px}
+.hist-row{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--surface);border:2px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:6px;font-size:15px;white-space:nowrap}
+.hist-empty{text-align:center;color:var(--muted);font-size:15px;padding:18px 0}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 button,input,select,textarea{min-height:44px}
 :focus-visible{outline:3px solid var(--focus,#1971c2);outline-offset:2px}
@@ -104,14 +114,31 @@ button,input,select,textarea{min-height:44px}
     <div class="best" id="dueLine"></div>
     <button class="big-btn" id="startBtn">▶ スタート（20もん）</button>
     <button class="big-btn ghost" id="zukanBtn">📚 かんじずかん</button>
+    <button class="big-btn ghost" id="recordsBtn">📊 きろくを みる</button>
   </section>
 
   <!-- かんじずかん画面 -->
   <section class="screen" id="s-zukan">
-    <div style="font-size:20px;font-weight:800;text-align:center" id="zukanTitle">かんじずかん</div>
+    <div class="rec-top"><button class="back-btn" id="zukanBackBtn">← もどる</button><div class="rec-heading" id="zukanTitle">かんじずかん</div></div>
     <div class="zukan-count" id="zukanCount"></div>
     <div class="zukan-grid" id="zukanGrid"></div>
-    <button class="big-btn ghost" id="zukanBackBtn">← もどる</button>
+    <nav class="pager" id="zukanPager" aria-label="かんじずかんの ページ">
+      <button id="zukanPrevBtn">← まえ</button>
+      <span class="page-info" id="zukanPageInfo" aria-live="polite"></span>
+      <button id="zukanNextBtn">つぎ →</button>
+    </nav>
+  </section>
+
+  <!-- 記録画面 -->
+  <section class="screen" id="s-records">
+    <div class="rec-top"><button class="back-btn" id="recBackBtn">← もどる</button><div class="rec-heading" id="recTitle">📊 きろく</div></div>
+    <div class="best" id="recSummary"></div>
+    <div class="hist" id="hist"></div>
+    <nav class="pager" id="pager" aria-label="きろくの ページ">
+      <button id="pagePrevBtn">← あたらしい</button>
+      <span class="page-info" id="pageInfo" aria-live="polite"></span>
+      <button id="pageNextBtn">ふるい →</button>
+    </nav>
   </section>
 
   <!-- ゲーム画面 -->
@@ -229,7 +256,7 @@ const todayStr = () => dayStr(new Date());
 const addDays = (base, n) => { const d = new Date(base + "T00:00:00"); d.setDate(d.getDate() + n); return dayStr(d); };
 
 // ---------- プロフィール（プレイヤー）とデータ ----------
-function blankData(){ return { stars: 0, best: {}, mastered: {}, progress: {} }; }
+function blankData(){ return { stars: 0, best: {}, mastered: {}, progress: {}, history: [] }; }
 function dataKey(id){ return "kanjimaster.data." + id + ".v2"; }
 let profiles = load(LS_PROFILES, null);
 let currentId = load(LS_CURRENT, null);
@@ -251,11 +278,13 @@ if (!profiles.some(p => p.id === currentId)) { currentId = profiles[0].id; save(
 let data = load(dataKey(currentId), null) || blankData();
 // progress[kanji] = { b: 箱(1-5), d: 次に出す日(YYYY-MM-DD), c: 正解数, w: 不正解数 }
 let stars = data.stars, best = data.best, mastered = data.mastered, progress = data.progress;
-function saveData(){ save(dataKey(currentId), { stars, best, mastered, progress }); }
+let recHistory = Array.isArray(data.history) ? data.history : [];
+function saveData(){ save(dataKey(currentId), { stars, best, mastered, progress, history: recHistory }); }
 function switchProfile(id){
   currentId = id; save(LS_CURRENT, id);
   data = load(dataKey(id), null) || blankData();
   stars = data.stars; best = data.best; mastered = data.mastered; progress = data.progress;
+  recHistory = Array.isArray(data.history) ? data.history : [];
   renderStart();
 }
 function addProfile(name){
@@ -450,6 +479,8 @@ function finish(){
   const prev = best[grade];
   const isBest = !prev || correctCount > prev.correct || (correctCount === prev.correct && seconds < prev.seconds);
   if (isBest) best[grade] = { correct: correctCount, seconds };
+  recHistory.push({ at: Date.now(), grade, correct: correctCount, seconds });
+  if (recHistory.length > 500) recHistory = recHistory.slice(-500);
   saveData();
   $("resultTitle").textContent = grade + "ねんせい の けっか";
   $("resultScore").textContent = correctCount + " / " + QUESTIONS;
@@ -460,12 +491,62 @@ function finish(){
   show("s-result");
   if (correctCount === QUESTIONS || isBest) fanfare(correctCount === QUESTIONS); else jingle();
 }
+// ---------- 一覧画面（TimeTrial方式：無スクロールで収まる件数を自動決定） ----------
+// 高さは 100svh で測り、上部（戻るバー・見出し・件数）と下部
+// （ページャー・余白・フッター）を引いてから1行/1段の高さで割る。
+function measurePageSize(listEl, pagerEl, probeEl, rowGap){
+  const svhProbe = document.createElement("div");
+  svhProbe.style.cssText = "position:fixed;visibility:hidden;height:100svh;width:0";
+  document.body.appendChild(svhProbe);
+  const viewH = svhProbe.offsetHeight || window.innerHeight;
+  svhProbe.remove();
+  const stickyH = listEl.closest(".screen").querySelector(".rec-top").offsetHeight;
+  listEl.style.scrollMarginTop = (stickyH + 8) + "px";
+  let pagerH = pagerEl.offsetHeight;
+  if (!pagerH) {
+    const prevDisplay = pagerEl.style.display;
+    pagerEl.style.display = "flex"; pagerEl.style.visibility = "hidden";
+    pagerH = pagerEl.offsetHeight;
+    pagerEl.style.display = prevDisplay; pagerEl.style.visibility = "";
+  }
+  const pagerStyle = getComputedStyle(pagerEl);
+  const pagerBlock = (parseFloat(pagerStyle.marginTop) || 0) + pagerH + (parseFloat(pagerStyle.marginBottom) || 0);
+  const listTop = listEl.getBoundingClientRect().top + window.scrollY;
+  const wrapPadBottom = parseFloat(getComputedStyle(document.querySelector(".wrap")).paddingBottom) || 0;
+  const githubLink = document.querySelector("[data-github-link]");
+  const footerH = githubLink ? githubLink.parentElement.offsetHeight : 0;
+  const avail = viewH - listTop - pagerBlock - wrapPadBottom - footerH - 2;
+  return Math.max(1, Math.floor(avail / (probeEl.offsetHeight + rowGap)));
+}
+let zukanPage = 0, zukanPageSize = 0;
 function renderZukan(){
   const got = new Set(mastered[grade] || []);
   $("zukanTitle").textContent = grade + "ねんせい の かんじずかん";
   $("zukanCount").textContent = "あつめた ⭐ " + got.size + " / 全" + KANJI[grade].length + "字";
-  $("zukanGrid").innerHTML = "";
-  KANJI[grade].forEach(([k, r]) => {
+  const grid = $("zukanGrid"); grid.innerHTML = "";
+  // セル1段の高さを実測して、無スクロールで収まる段数×列数を1ページにする
+  const probe = document.createElement("div");
+  probe.className = "zcell"; probe.setAttribute("aria-hidden", "true");
+  probe.style.cssText = "position:absolute;visibility:hidden;left:0;width:80px";
+  probe.innerHTML = "<div class=\"zk\">漢</div><div class=\"zr\">かん</div>";
+  grid.appendChild(probe);
+  const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").length || 4;
+  const gridGap = parseFloat(getComputedStyle(grid).rowGap) || 0;
+  const prevSize = zukanPageSize;
+  const rows = $("s-zukan").classList.contains("on") ? measurePageSize(grid, $("zukanPager"), probe, gridGap) : Math.max(1, Math.floor((prevSize || 28) / cols));
+  probe.remove();
+  zukanPageSize = Math.min(80, rows * cols);
+  if (prevSize && prevSize !== zukanPageSize) zukanPage = Math.floor(zukanPage * prevSize / zukanPageSize);
+  const total = KANJI[grade].length;
+  const pageCount = Math.max(1, Math.ceil(total / zukanPageSize));
+  zukanPage = Math.min(Math.max(0, zukanPage), pageCount - 1);
+  const pageStart = zukanPage * zukanPageSize;
+  const pageItems = KANJI[grade].slice(pageStart, pageStart + zukanPageSize);
+  $("zukanPager").style.display = total > zukanPageSize ? "flex" : "none";
+  $("zukanPrevBtn").disabled = zukanPage === 0;
+  $("zukanNextBtn").disabled = zukanPage >= pageCount - 1;
+  $("zukanPageInfo").textContent = total ? (pageStart + 1) + "〜" + (pageStart + pageItems.length) + " / " + total + " 字" : "";
+  pageItems.forEach(([k, r]) => {
     const d = document.createElement("div");
     const rec = progress[k];
     d.className = "zcell" + (rec ? " lv" + rec.b : "");
@@ -479,7 +560,48 @@ function renderZukan(){
     zr.className = "zr";
     zr.textContent = r;
     d.append(star, zk, zr);
-    $("zukanGrid").appendChild(d);
+    grid.appendChild(d);
+  });
+}
+let recPage = 0, recPageSize = 0;
+function renderRecords(){
+  const rs = recHistory;
+  $("recSummary").textContent = rs.length ? "ぜんぶで " + rs.length + " かい あそんだよ" : "";
+  const h = $("hist"); h.innerHTML = "";
+  const probe = document.createElement("div");
+  probe.className = "hist-row"; probe.setAttribute("aria-hidden", "true");
+  probe.style.cssText = "position:absolute;visibility:hidden;left:0;width:" + h.clientWidth + "px";
+  probe.innerHTML = "<span>12/31 6ねんせい</span><span>20/20 ・ 999.9びょう</span>";
+  h.appendChild(probe);
+  const rowGap = parseFloat(getComputedStyle(probe).marginBottom) || 0;
+  const prevSize = recPageSize;
+  recPageSize = $("s-records").classList.contains("on") ? Math.min(20, measurePageSize(h, $("pager"), probe, rowGap)) : (prevSize || 10);
+  probe.remove();
+  if (prevSize && prevSize !== recPageSize) recPage = Math.floor(recPage * prevSize / recPageSize);
+  const pageCount = Math.max(1, Math.ceil(rs.length / recPageSize));
+  recPage = Math.min(Math.max(0, recPage), pageCount - 1);
+  const pageStart = recPage * recPageSize;
+  const pageRecs = [...rs].reverse().slice(pageStart, pageStart + recPageSize);
+  $("pager").style.display = rs.length > recPageSize ? "flex" : "none";
+  $("pagePrevBtn").disabled = recPage === 0;
+  $("pageNextBtn").disabled = recPage >= pageCount - 1;
+  $("pageInfo").textContent = rs.length ? (pageStart + 1) + "〜" + (pageStart + pageRecs.length) + " / " + rs.length + " こ" : "";
+  if (!rs.length) {
+    const d = document.createElement("div");
+    d.className = "hist-empty"; d.textContent = "まだ きろくが ないよ。あそんでみてね！";
+    h.appendChild(d);
+    return;
+  }
+  pageRecs.forEach(r => {
+    const row = document.createElement("div");
+    row.className = "hist-row";
+    const d = new Date(r.at);
+    const left = document.createElement("span");
+    left.textContent = (d.getMonth() + 1) + "/" + d.getDate() + " " + r.grade + "ねんせい";
+    const right = document.createElement("span");
+    right.textContent = r.correct + "/" + QUESTIONS + " ・ " + r.seconds.toFixed(1) + "びょう";
+    row.append(left, right);
+    h.appendChild(row);
   });
 }
 $("startBtn").onclick = startGame;
@@ -487,8 +609,25 @@ $("profileAddBtn").onclick = () => addProfile($("profileName").value);
 $("profileEditToggle").onclick = () => { const e = $("profileEdit"); e.style.display = e.style.display === "none" ? "flex" : "none"; const p = profiles.find(x => x.id === currentId); if (p) $("profileRename").value = p.name; };
 $("profileRenameBtn").onclick = () => renameProfile($("profileRename").value);
 $("profileDeleteBtn").onclick = deleteProfile;
-$("zukanBtn").onclick = () => { renderZukan(); show("s-zukan"); };
-$("zukanBackBtn").onclick = () => { renderStart(); show("s-start"); };
+$("zukanBtn").onclick = () => { zukanPage = 0; show("s-zukan"); window.scrollTo(0, 0); renderZukan(); };
+$("zukanBackBtn").onclick = () => { renderStart(); show("s-start"); window.scrollTo(0, 0); };
+$("zukanPrevBtn").onclick = () => { if (zukanPage > 0) { zukanPage--; renderZukan(); window.scrollTo(0, 0); } };
+$("zukanNextBtn").onclick = () => { zukanPage++; renderZukan(); window.scrollTo(0, 0); };
+$("recordsBtn").onclick = () => { recPage = 0; show("s-records"); window.scrollTo(0, 0); renderRecords(); };
+$("recBackBtn").onclick = () => { renderStart(); show("s-start"); window.scrollTo(0, 0); };
+$("pagePrevBtn").onclick = () => { if (recPage > 0) { recPage--; renderRecords(); window.scrollTo(0, 0); } };
+$("pageNextBtn").onclick = () => { recPage++; renderRecords(); window.scrollTo(0, 0); };
+let lastViewW = window.innerWidth, lastViewH = window.innerHeight, resizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    const w = window.innerWidth, hgt = window.innerHeight;
+    if (w === lastViewW && Math.abs(hgt - lastViewH) < 24) return;
+    lastViewW = w; lastViewH = hgt;
+    if ($("s-zukan").classList.contains("on")) renderZukan();
+    if ($("s-records").classList.contains("on")) renderRecords();
+  }, 200);
+});
 $("againBtn").onclick = startGame;
 $("backBtn").onclick = () => { renderStart(); show("s-start"); };
 renderStart();
