@@ -643,10 +643,7 @@ renderStart();
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "6eab04615e0d4e8c944a2d7a89e90d4f"}'></script><!-- End Cloudflare Web Analytics -->
 
 <div style="text-align:center;padding:2px 12px 16px"><a data-github-link="1" href="https://github.com/kurimob-cmd/KanjiMaster" target="_blank" rel="noopener" aria-label="GitHub repository (opens in new tab) / GitHubリポジトリ（新しいタブで開く）" style="display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 10px;color:inherit;font-size:13px;line-height:1.4;text-decoration:underline;text-underline-offset:3px">GitHub</a></div>
-<!--pwa--><script>
-if("serviceWorker" in navigator){addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
-if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(()=>{})}
-</script>
+
 
 <!-- revisit-bar: 連続日数・復習期限・ホーム画面追加案内 -->
 <style>
@@ -737,5 +734,83 @@ render();
 })();
 </script>
 
+<!--update-notice--><style>
+#updateBanner{position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;max-width:640px;margin:0 auto;padding:10px 12px;border-radius:14px;background:#111827;color:#fff;font-size:15px;line-height:1.5;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+#updateBanner[hidden]{display:none}
+#updateBanner button{min-height:44px;min-width:44px;padding:8px 16px;border-radius:10px;font-size:15px;cursor:pointer}
+#updateBanner .updateGo{border:1px solid #fbbf24;background:#fbbf24;color:#111827;font-weight:bold}
+#updateBanner .updateClose{border:1px solid #fff;background:transparent;color:#fff}
+@media (prefers-reduced-motion:reduce){#updateBanner{transition:none;animation:none}}
+</style>
+<script>
+(function(){
+"use strict";
+if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(function(){})}
+if(!("serviceWorker" in navigator))return;
+var DISMISS_KEY="kanjimaster.updateDismissed.v1";
+var waitingWorker=null,updateClicked=false,banner=null;
+function isEn(){return (document.documentElement.lang||"ja").indexOf("en")===0}
+function dismissedVersion(){try{return localStorage.getItem(DISMISS_kanjimaster.updateDismissed.v1)}catch(e){return null}}
+function askVersion(worker,cb){
+  try{
+    var ch=new MessageChannel(),done=false;
+    ch.port1.onmessage=function(e){if(!done){done=true;cb(e.data&&e.data.version?String(e.data.version):"unknown")}};
+    worker.postMessage({type:"GET_VERSION"},[ch.port2]);
+    setTimeout(function(){if(!done){done=true;cb("unknown")}},800);
+  }catch(e){cb("unknown")}
+}
+function showBanner(worker){
+  waitingWorker=worker;
+  askVersion(worker,function(version){
+    if(dismissedVersion()===version)return;
+    if(banner)banner.remove();
+    banner=document.createElement("div");
+    banner.id="updateBanner";
+    banner.setAttribute("role","status");
+    banner.setAttribute("aria-live","polite");
+    var msg=document.createElement("span");
+    msg.textContent=isEn()?"A new version is available. Please update the page.":"新しいバージョンがあります。ページを更新してください。";
+    var go=document.createElement("button");
+    go.type="button";go.className="updateGo";
+    go.textContent=isEn()?"Update":"更新する";
+    go.onclick=function(){
+      updateClicked=true;
+      if(waitingWorker)waitingWorker.postMessage({type:"SKIP_WAITING"});
+    };
+    var close=document.createElement("button");
+    close.type="button";close.className="updateClose";
+    close.textContent=isEn()?"Later":"あとで";
+    close.setAttribute("aria-label",isEn()?"Dismiss update notice":"更新通知を閉じる");
+    close.onclick=function(){
+      try{localStorage.setItem(DISMISS_kanjimaster.updateDismissed.v1,version)}catch(e){}
+      if(banner){banner.remove();banner=null}
+    };
+    banner.appendChild(msg);banner.appendChild(go);banner.appendChild(close);
+    document.body.appendChild(banner);
+  });
+}
+navigator.serviceWorker.addEventListener("controllerchange",function(){
+  if(updateClicked)location.reload();
+});
+function register(){
+  navigator.serviceWorker.register("./sw.js").then(function(reg){
+    if(reg.waiting&&navigator.serviceWorker.controller)showBanner(reg.waiting);
+    reg.addEventListener("updatefound",function(){
+      var nw=reg.installing;
+      if(!nw)return;
+      nw.addEventListener("statechange",function(){
+        if(nw.state==="installed"&&navigator.serviceWorker.controller)showBanner(nw);
+      });
+    });
+    function check(){if(document.visibilityState==="visible")reg.update().catch(function(){})}
+    setInterval(check,5*60*1000);
+    document.addEventListener("visibilitychange",check);
+  }).catch(function(){});
+}
+if(document.readyState==="complete")register();
+else addEventListener("load",register);
+})();
+</script>
+<!--/update-notice-->
 </body>
 </html>
