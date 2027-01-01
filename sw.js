@@ -2,7 +2,7 @@
 // リリースのたびに VERSION を上げること。sw.js のバイト差分が
 // 更新検知（バナー表示）のトリガーになる。index.html だけ変えて
 // VERSION を上げ忘れると、開きっぱなしのページに通知が出ない。
-const VERSION = "2027-01-01-1";
+const VERSION = "2027-01-01-2";
 const CACHE = "KanjiMaster-pwa-" + VERSION;
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
 
